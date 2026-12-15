@@ -11,7 +11,18 @@ jobs:
         run: |
           if ls *.zip >/dev/null 2>&1; then
             mkdir -p _src
-            for z in *.zip; do unzip -oq "$z" -d _src; done
+            ok=0
+            for z in *.zip; do
+              if unzip -tq "$z" >/dev/null 2>&1; then
+                unzip -oq "$z" -d _src && ok=$((ok+1))
+              else
+                echo "::warning::Skipping '$z': not a valid zip ($(stat -c%s "$z") bytes). Re-download it and upload it again."
+              fi
+            done
+            if [ "$ok" -eq 0 ]; then
+              echo "::error::No valid zip found in the repo root. The upload was probably cut short; expected a file of roughly 37 KB."
+              exit 1
+            fi
             root=_src
           else
             root=.
@@ -21,7 +32,14 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - uses: android-actions/setup-android@v3
+      - name: Accept Android SDK licenses (runner already has the SDK)
+        run: |
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          sudo mkdir -p "$SDK/licenses"
+          printf '\n24333f8a63b6825ea9c5514f83c2829b004d1fee\nd56f5187479451eabf01fb78af6dfcb131a6481e\n8933bad161af4178b1185d1a37fbc9b0bb02f1b4\n' | sudo tee "$SDK/licenses/android-sdk-license" >/dev/null
+          printf '\n84831b9409646a918e30573bab4c9c91346d8abd\n504667f4c0de7af1a06de9f4b1727b84351f2910\n' | sudo tee "$SDK/licenses/android-sdk-preview-license" >/dev/null
+          echo "ANDROID_HOME=$SDK" >> $GITHUB_ENV
+          echo "ANDROID_SDK_ROOT=$SDK" >> $GITHUB_ENV
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.7
